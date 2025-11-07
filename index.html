@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Student Management System</title>
+  <style>
+    /* Simple, modern styling */
+    :root{
+      --bg:#f4f7fb; --card:#fff; --accent:#2563eb; --muted:#6b7280;
+      --danger:#ef4444; --success:#16a34a;
+      --radius:10px; --shadow: 0 6px 18px rgba(15,23,42,0.06);
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:#0f172a;padding:24px}
+    .container{max-width:1100px;margin:0 auto}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+    h1{margin:0;font-size:20px}
+    .card{background:var(--card);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);margin-bottom:16px}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    button{background:var(--accent);color:white;border:none;padding:8px 12px;border-radius:8px;cursor:pointer}
+    button.ghost{background:transparent;color:var(--accent);border:1px solid rgba(37,99,235,0.12)}
+    input[type="text"], input[type="email"], select{padding:8px;border-radius:8px;border:1px solid #e6edf3;width:100%}
+    form.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+    @media(max-width:900px){ form.grid{grid-template-columns:repeat(1,1fr)} .controls{flex-direction:column;align-items:stretch} }
+    table{width:100%;border-collapse:collapse}
+    th, td{padding:10px 8px;text-align:left;border-bottom:1px solid #eef2f7}
+    th{cursor:pointer;user-select:none}
+    .muted{color:var(--muted);font-size:13px}
+    .actions button{margin-right:6px;padding:6px 8px;border-radius:6px}
+    .btn-danger{background:var(--danger)}
+    .btn-success{background:var(--success)}
+    .pagination{display:flex;gap:8px;align-items:center}
+    .small{font-size:13px;padding:6px 8px}
+    .search-wrap{display:flex;gap:8px;align-items:center}
+    pre{background:#0f172a;color:#e6eef8;padding:12px;border-radius:8px;overflow:auto}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Student Management System — Frontend (local demo)</h1>
+      <div class="muted">Client-only demo • localStorage persistence</div>
+    </header>
+
+    <!-- Controls / Actions -->
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div class="search-wrap">
+          <input id="searchInput" type="text" placeholder="Search by name, email, or course" style="min-width:280px" />
+          <button id="clearSearch" class="ghost small">Clear</button>
+        </div>
+
+        <div class="controls">
+          <label class="muted small" style="align-self:center">Rows per page:
+            <select id="rowsPerPage" style="margin-left:8px">
+              <option value="5">5</option>
+              <option value="10" selected>10</option>
+              <option value="20">20</option>
+            </select>
+          </label>
+
+          <button id="addBtn">Add Student</button>
+          <button id="exportBtn" class="ghost">Export JSON</button>
+          <input id="importFile" type="file" accept="application/json" style="display:none" />
+          <button id="importBtn" class="ghost">Import JSON</button>
+          <button id="clearAllBtn" class="ghost">Clear All</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add / Edit Form (hidden by default) -->
+    <div id="formCard" class="card" style="display:none">
+      <h3 id="formTitle">Add Student</h3>
+      <form id="studentForm" class="grid" autocomplete="off">
+        <input type="hidden" id="studentId" />
+        <div>
+          <label class="muted">Full Name</label><br/>
+          <input id="name" type="text" placeholder="e.g., A. Kumar" required />
+        </div>
+        <div>
+          <label class="muted">Email</label><br/>
+          <input id="email" type="email" placeholder="student@example.com" required />
+        </div>
+        <div>
+          <label class="muted">Course</label><br/>
+          <input id="course" type="text" placeholder="e.g., B.Sc Computer Science" required />
+        </div>
+        <div>
+          <label class="muted">Year</label><br/>
+          <select id="year" required>
+            <option value="">Select year</option>
+            <option>1</option><option>2</option><option>3</option><option>4</option>
+          </select>
+        </div>
+        <div>
+          <label class="muted">GPA</label><br/>
+          <input id="gpa" type="text" placeholder="e.g., 8.5" />
+        </div>
+        <div style="display:flex;gap:8px;align-items:end;justify-content:flex-end">
+          <button type="submit" id="saveBtn">Save</button>
+          <button type="button" id="cancelBtn" class="ghost">Cancel</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Table -->
+    <div class="card">
+      <div style="overflow:auto">
+        <table id="studentsTable" aria-describedby="studentTableInfo">
+          <thead>
+            <tr>
+              <th data-sort="id">ID ▲</th>
+              <th data-sort="name">Name</th>
+              <th data-sort="email">Email</th>
+              <th data-sort="course">Course</th>
+              <th data-sort="year">Year</th>
+              <th data-sort="gpa">GPA</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody">
+            <!-- rows injected here -->
+          </tbody>
+        </table>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
+        <div id="studentTableInfo" class="muted small">No students loaded.</div>
+        <div class="pagination">
+          <button id="prevPage" class="ghost small">Prev</button>
+          <div id="pageIndicator" class="muted small">Page 1 / 1</div>
+          <button id="nextPage" class="ghost small">Next</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Debug / Tips -->
+    <div class="card">
+      <h3>Tips & Notes</h3>
+      <ul>
+        <li class="muted">This is a frontend-only demo using <code>localStorage</code>. Replace storage functions to integrate with your backend APIs.</li>
+        <li class="muted">To integrate with server: replace add/edit/delete functions with fetch() calls to your API and refresh local state accordingly.</li>
+      </ul>
+      <h4>Sample data (JSON)</h4>
+      <pre id="sampleData" style="height: 120px">[
+  {"id":1,"name":"Arun Kumar","email":"arun@example.com","course":"BSc CS","year":"2","gpa":"8.6"},
+  {"id":2,"name":"Meera S","email":"meera@example.com","course":"BA Economics","year":"3","gpa":"8.9"}
+]</pre>
+    </div>
+  </div>
+
+<script>
+/*
+  Student Management System - Frontend only
+  - Uses localStorage key: "sms_students_v1"
+  - Provides CRUD, search, sort, pagination, import/export JSON
+*/
+
+(() => {
+  // --- State ---
+  const STORAGE_KEY = 'sms_students_v1';
+  let students = []; // array of student objects
+  let sortBy = {key: 'id', asc: true};
+  let searchQuery = '';
+  let currentPage = 1;
+  let rowsPerPage = parseInt(document.getElementById('rowsPerPage').value, 10);
+
+  // --- DOM refs ---
+  const tableBody = document.getElementById('tableBody');
+  const studentTableInfo = document.getElementById('studentTableInfo');
+  const pageIndicator = document.getElementById('pageIndicator');
+  const prevPageBtn = document.getElementById('prevPage');
+  const nextPageBtn = document.getElementById('nextPage');
+  const addBtn = document.getElementById('addBtn');
+  const formCard = document.getElementById('formCard');
+  const formTitle = document.getElementById('formTitle');
+  const studentForm = document.getElementById('studentForm');
+  const studentIdInput = document.getElementById('studentId');
+  const nameInput = document.getElementById('name');
+  const emailInput = document.getElementById('email');
+  const courseInput = document.getElementById('course');
+  const yearInput = document.getElementById('year');
+  const gpaInput = document.getElementById('gpa');
+  const cancelBtn = document.getElementById('cancelBtn');
+  const searchInput = document.getElementById('searchInput');
+  const clearSearch = document.getElementById('clearSearch');
+  const rowsPerPageSelect = document.getElementById('rowsPerPage');
+  const exportBtn = document.getElementById('exportBtn');
+  const importBtn = document.getElementById('importBtn');
+  const importFile = document.getElementById('importFile');
+  const clearAllBtn = document.getElementById('clearAllBtn');
+
+  // --- Utilities ---
+  const uid = () => Date.now() + Math.floor(Math.random()*1000);
+
+  function saveToStorage(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(students));
+  }
+
+  function loadFromStorage(){
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+      return [];
+    } catch (e) {
+      console.error('Failed to parse storage', e);
+      return [];
+    }
+  }
+
+  // --- CRUD operations ---
+  function addStudent(student){
+    students.push(student);
+    saveToStorage();
+    render();
+  }
+
+  function updateStudent(id, updates){
+    const idx = students.findIndex(s => s.id === id);
+    if (idx === -1) return false;
+    students[idx] = {...students[idx], ...updates};
+    saveToStorage();
+    render();
+    return true;
+  }
+
+  function deleteStudent(id){
+    students = students.filter(s => s.id !== id);
+    saveToStorage();
+    render();
+  }
+
+  function clearAll(){
+    if (!confirm('Clear all students? This cannot be undone.')) return;
+    students = [];
+    saveToStorage();
+    render();
+  }
+
+  // --- Render & Helpers ---
+  function filterAndSortData(){
+    let data = students.slice();
+    // search
+    if (searchQuery.trim()){
+      const q = searchQuery.toLowerCase();
+      data = data.filter(s =>
+        (s.name && s.name.toLowerCase().includes(q)) ||
+        (s.email && s.email.toLowerCase().includes(q)) ||
+        (s.course && s.course.toLowerCase().includes(q))
+      );
+    }
+    // sort
+    data.sort((a,b) => {
+      const key = sortBy.key;
+      let A = a[key], B = b[key];
+      if (A === undefined) A = '';
+      if (B === undefined) B = '';
+      // numeric sort for id and year and gpa
+      if (key === 'id' || key === 'year' || key === 'gpa'){
+        A = parseFloat(A) || 0;
+        B = parseFloat(B) || 0;
+      } else {
+        A = String(A).toLowerCase();
+        B = String(B).toLowerCase();
+      }
+      if (A < B) return sortBy.asc ? -1 : 1;
+      if (A > B) return sortBy.asc ? 1 : -1;
+      return 0;
+    });
+    return data;
+  }
+
+  function render(){
+    const data = filterAndSortData();
+    const total = data.length;
+    rowsPerPage = parseInt(rowsPerPageSelect.value, 10);
+    const totalPages = Math.max(1, Math.ceil(total / rowsPerPage));
+    if (currentPage > totalPages) currentPage = totalPages;
+
+    const start = (currentPage - 1) * rowsPerPage;
+    const visible = data.slice(start, start + rowsPerPage);
+
+    // render table
+    tableBody.innerHTML = '';
+    if (visible.length === 0){
+      tableBody.innerHTML = `<tr><td colspan="7" style="text-align:center" class="muted">No records to show.</td></tr>`;
+    } else {
+      for (const s of visible){
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${s.id}</td>
+          <td>${escapeHtml(s.name)}</td>
+          <td>${escapeHtml(s.email)}</td>
+          <td>${escapeHtml(s.course)}</td>
+          <td>${escapeHtml(String(s.year))}</td>
+          <td>${escapeHtml(String(s.gpa || ''))}</td>
+          <td class="actions">
+            <button class="ghost small" data-action="edit" data-id="${s.id}">Edit</button>
+            <button class="btn-danger small" data-action="delete" data-id="${s.id}">Delete</button>
+          </td>
+        `;
+        tableBody.appendChild(tr);
+      }
+    }
+
+    studentTableInfo.textContent = `Showing ${Math.min(total, start + 1)} - ${Math.min(total, start + visible.length)} of ${total} students`;
+    pageIndicator.textContent = `Page ${currentPage} / ${totalPages}`;
+  }
+
+  function escapeHtml(text){
+    if (text === undefined || text === null) return '';
+    return String(text)
+      .replaceAll('&','&amp;')
+      .replaceAll('<','&lt;')
+      .replaceAll('>','&gt;');
+  }
+
+  // --- Form handling ---
+  function openForm(mode = 'add', student = null){
+    studentForm.reset();
+    studentIdInput.value = '';
+    formTitle.textContent = mode === 'add' ? 'Add Student' : 'Edit Student';
+    if (mode === 'edit' && student){
+      studentIdInput.value = student.id;
+      nameInput.value = student.name || '';
+      emailInput.value = student.email || '';
+      courseInput.value = student.course || '';
+      yearInput.value = student.year || '';
+      gpaInput.value = student.gpa || '';
+    }
+    formCard.style.display = 'block';
+    nameInput.focus();
+  }
+
+  function closeForm(){
+    formCard.style.display = 'none';
+    studentForm.reset();
+  }
+
+  studentForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    // basic validation
+    const name = nameInput.value.trim();
+    const email = emailInput.value.trim();
+    const course = courseInput.value.trim();
+    const year = yearInput.value;
+    const gpa = gpaInput.value.trim();
+
+    if (!name || !email || !course || !year) {
+      alert('Please fill required fields: Name, Email, Course and Year.');
+      return;
+    }
+
+    // check if editing
+    const sid = studentIdInput.value;
+    if (sid){
+      const idNum = Number(sid);
+      updateStudent(idNum, {name, email, course, year, gpa});
+      alert('Student updated');
+    } else {
+      const newStudent = { id: uid(), name, email, course, year, gpa };
+      addStudent(newStudent);
+      alert('Student added');
+    }
+    closeForm();
+  });
+
+  cancelBtn.addEventListener('click', () => closeForm());
+
+  // --- Table event delegation ---
+  tableBody.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    const id = Number(btn.dataset.id);
+    if (action === 'edit'){
+      const s = students.find(x => x.id === id);
+      if (s) openForm('edit', s);
+    } else if (action === 'delete'){
+      if (confirm('Delete this student?')) deleteStudent(id);
+    }
+  });
+
+  // --- Sorting ---
+  document.querySelectorAll('th[data-sort]').forEach(th => {
+    th.addEventListener('click', () => {
+      const key = th.dataset.sort;
+      if (sortBy.key === key) sortBy.asc = !sortBy.asc;
+      else { sortBy.key = key; sortBy.asc = true; }
+      // update header indicators
+      document.querySelectorAll('th[data-sort]').forEach(h => {
+        const k = h.dataset.sort;
+        if (k === sortBy.key) h.textContent = k.toUpperCase() + (sortBy.asc ? ' ▲' : ' ▼');
+        else h.textContent = k.toUpperCase();
+      });
+      render();
+    });
+  });
+
+  // --- Pagination controls ---
+  prevPageBtn.addEventListener('click', () => {
+    if (currentPage > 1) { currentPage--; render(); }
+  });
+  nextPageBtn.addEventListener('click', () => {
+    const total = filterAndSortData().length;
+    const totalPages = Math.max(1, Math.ceil(total / rowsPerPage));
+    if (currentPage < totalPages) { currentPage++; render(); }
+  });
+  rowsPerPageSelect.addEventListener('change', () => { currentPage = 1; render(); });
+
+  // --- Search ---
+  searchInput.addEventListener('input', (e) => {
+    searchQuery = e.target.value;
+    currentPage = 1;
+    render();
+  });
+  clearSearch.addEventListener('click', () => {
+    searchInput.value = '';
+    searchQuery = '';
+    currentPage = 1;
+    render();
+  });
+
+  // --- Add button ---
+  addBtn.addEventListener('click', () => openForm('add'));
+
+  // --- Export / Import ---
+  exportBtn.addEventListener('click', () => {
+    const dataStr = JSON.stringify(students, null, 2);
+    const blob = new Blob([dataStr], {type: 'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'students_export.json'; a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  importBtn.addEventListener('click', () => importFile.click());
+  importFile.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const parsed = JSON.parse(ev.target.result);
+        if (!Array.isArray(parsed)) throw new Error('Invalid JSON: expected array');
+        // optional: basic shape validation
+        for (const obj of parsed) {
+          if (!obj.id) obj.id = uid();
+        }
+        students = parsed;
+        saveToStorage();
+        currentPage = 1;
+        render();
+        alert('Import successful');
+      } catch (err){
+        alert('Import failed: ' + err.message);
+      }
+    };
+    reader.readAsText(file);
+    // clear value so same file can be selected again
+    e.target.value = '';
+  });
+
+  clearAllBtn.addEventListener('click', clearAll);
+
+  // --- Init: load sample data if none exists ---
+  function seedIfEmpty(){
+    const stored = loadFromStorage();
+    if (stored.length === 0){
+      // parse sampleData from pre tag
+      try {
+        const sample = JSON.parse(document.getElementById('sampleData').textContent);
+        students = sample.map(s => ({ ...s, id: s.id || uid() }));
+      } catch (e){
+        students = [];
+      }
+      saveToStorage();
+    } else {
+      students = stored;
+    }
+  }
+
+  // --- Start ---
+  function start(){
+    seedIfEmpty();
+    // initialize header sort labels to uppercase keys
+    document.querySelectorAll('th[data-sort]').forEach(h => {
+      const k = h.dataset.sort;
+      if (k === sortBy.key) h.textContent = k.toUpperCase() + (sortBy.asc ? ' ▲' : ' ▼');
+      else h.textContent = k.toUpperCase();
+    });
+    render();
+  }
+
+  start();
+})();
+</script>
+</body>
+</html>
